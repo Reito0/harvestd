@@ -1,0 +1,55 @@
+# 気象庁の地震情報を継続収集する例。
+#
+# 気象庁ホームページのコンテンツは政府標準利用規約に準拠しており、
+# 出典を明示すれば自由に利用できます。API キーも登録も不要です。
+#
+#   出典: 気象庁ホームページ (https://www.jma.go.jp/)
+#
+# 動かし方:
+#   harvestd check examples/jma-quake.yaml   # 設定の検証
+#   harvestd probe examples/jma-quake.yaml   # 1周だけ試す（保存しない）
+#   harvestd run   examples/jma-quake.yaml   # 常駐
+
+out_dir: data/jma
+state_path: data/jma/state.json
+
+# 連絡先を入れるのが作法。相手の管理者が問い合わせ先を持てるようにする。
+# HTTP ヘッダなので ASCII のみ（日本語を入れると起動時に弾かれます）。
+user_agent: "harvestd/0.1 (+contact: you@example.com)"
+
+rate_limit:
+  default:
+    min_interval: 5.0   # 公的サイトには余裕を持って当たる
+    burst: 1
+
+retry:
+  max_attempts: 5
+  base_delay: 2.0
+  max_delay: 120.0
+
+sources:
+  - name: quake
+    url: https://www.jma.go.jp/bosai/quake/data/list.json
+    kind: json
+    rows: ""            # 応答の最上位が配列なので空指定
+    interval: 300       # 5分ごと
+    # 重複排除のキーは慎重に選ぶこと。
+    #
+    # 一見 eid（地震ID）が使えそうだが **一意ではない**。ひとつの地震が
+    # 「震度速報 → 震源に関する情報 → 震源・震度情報 → 更新」と複数回
+    # 発表されるため、eid をキーにすると 915行が731行に減る（=正常な
+    # データを184行捨てる）。しかもログには「重複を除外しました」と
+    # 正常な体裁で出るので気づけない。
+    #
+    # 電文ファイル名（json）は1件ごとに固有なのでこれをキーにする。
+    # `harvestd probe` がこの検算を自動で行う。
+    key: 電文ID
+    fields:
+      電文ID: json
+      発表ID: eid
+      発表時刻: rdt
+      発生時刻: at
+      震源地: anm
+      マグニチュード: mag
+      最大震度: maxi
+      情報種別: ttl
